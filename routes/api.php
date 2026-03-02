@@ -1,0 +1,52 @@
+<?php
+
+// Importações dos Controllers
+use App\Http\Controllers\Api\FlightController;
+use Illuminate\Support\Facades\Route;
+
+/**
+ * Rotas da API
+ * Todas as rotas aqui começam automaticamente com /api/
+ * Ex: /api/v1/flights/search
+ */
+
+// Grupo de rotas com prefixo 'v1' (versionamento da API)
+// Boa prática para não quebrar clientes antigos quando atualizamos
+Route::prefix('v1')->group(function () {
+
+    /**
+     * Grupo de rotas para voos
+     * Todas começam com /api/v1/flights/
+     */
+    Route::prefix('flights')->group(function () {
+
+        // GET /api/v1/flights/status
+        // Verifica se a API externa está funcionando
+        Route::get('/status', [FlightController::class, 'status']);
+
+        // GET /api/v1/flights/search?airport_code=MPM&type=departure
+        // Busca voos por código do aeroporto
+        Route::get('/search', [FlightController::class, 'search']);
+
+        // GET /api/v1/flights/airports
+        // Lista todos os aeroportos de Moçambique
+        Route::get('/airports', [FlightController::class, 'airports']);
+
+        // GET /api/v1/flights/number/{flightNumber}
+        // Busca voo específico por número
+        // Ex: /api/v1/flights/number/TM101?date=2024-01-20
+        Route::get('/number/{flightNumber}', [FlightController::class, 'show']);
+    });
+});
+
+/**
+ * Rota de teste simples
+ * Útil para verificar se a API está no ar
+ */
+Route::get('/test', function () {
+    return response()->json([
+        'message' => 'API ADM funcionando!',
+        'timestamp' => now(),  // now() é uma função helper do Laravel
+        'version' => '1.0.0'
+    ]);
+});
