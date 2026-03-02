@@ -104,86 +104,76 @@ class FlightService
     protected function fetchFromApi(string $airportCode, string $type): array
     {
         try {
-            // Passo 1: Construir os parâmetros da requisição
-            // É como fazer axios.get(url, { params: {...} }) no frontend
+            // Garantir que a base URL tem o formato correto
+            $baseUrl = rtrim($this->baseUrl, '/'); // Remove barra no final se existir
+
+            // Base parameters that are always sent
             $params = [
-                'access_key' => $this->apiKey,           // Chave de autenticação
-                'flight_status' => 'scheduled,active,landed,cancelled',  // Status que queremos
-                'limit' => 50                            // Máximo de resultados
+                'access_key' => $this->apiKey,
+                'limit' => 50,
             ];
 
-            // Passo 2: Adicionar filtro conforme o tipo (partida/chegada)
             if ($type === 'departure') {
-                $params['dep_iata'] = $airportCode;      // Voos que PARTEM deste aeroporto
+                $params['dep_iata'] = $airportCode;
             } else {
-                $params['arr_iata'] = $airportCode;      // Voos que CHEGAM a este aeroporto
+                $params['arr_iata'] = $airportCode;
             }
 
-            // Passo 3: Log para debug
+            // AviationStack recently tightened validation: multiple statuses must
+            // be supplied as repeated query keys instead of a single comma string.
+            $statuses = ['scheduled', 'active', 'landed', 'cancelled'];
+
+            // build the query string manually so we can repeat the key
+            $query = http_build_query($params);
+            foreach ($statuses as $status) {
+                $query .= '&flight_status=' . urlencode($status);
+            }
+
+            // Log para debug com query completa
             Log::info('A fazer requisição à AviationStack', [
-                'url' => $this->baseUrl . '/flights',
-                'params' => $params
+                'url'   => $baseUrl . '/flights',
+                'query' => $query,
             ]);
 
-            // Passo 4: Fazer a requisição HTTP
-            // Http::timeout(10) → espera no máximo 10 segundos
-            // retry(3, 100) → tenta 3 vezes, com 100ms entre tentativas
             $response = Http::timeout(10)
                 ->retry(3, 100)
-                ->get($this->baseUrl . '/flights', $params);
+                // passa a string completa em vez do array, porque já contém os
+                // status repetidos sem corchetes
+                ->get($baseUrl . '/flights?' . $query);
 
-            // Passo 5: Verificar se a requisição falhou
-            // failed() retorna true se status >= 400
             if ($response->failed()) {
-                Log::error('Erro na resposta da AviationStack', [
-                    'status' => $response->status(),     // Código HTTP (404, 500, etc)
-                    'body' => $response->body()          // Corpo da resposta
-                ]);
-
                 return [
                     'success' => false,
-                    'error' => 'Erro na comunicação com o serviço de voos'
+                    'error' => 'Erro na API externa: ' . $response->status()
                 ];
             }
 
-            // Passo 6: Converter resposta para array
-            $data = $response->json();  // json() converte JSON para array PHP
+            $data = $response->json();
 
-            // Passo 7: Verificar se a API retornou erro (ex: chave inválida)
             if (isset($data['error'])) {
-                Log::error('Erro retornado pela AviationStack', $data['error']);
-
                 return [
                     'success' => false,
-                    'error' => $data['error']['message'] ?? 'Erro desconhecido',
-                    'code' => $data['error']['code'] ?? null
+                    'error' => $data['error']['message'] ?? 'Erro desconhecido da API'
                 ];
             }
 
-            // Passo 8: Formatar e retornar os dados
-            // $data['data'] contém os voos, ?? [] se não existir retorna array vazio
             return [
                 'success' => true,
                 'data' => $this->formatFlightsData($data['data'] ?? []),
-                'pagination' => $data['pagination'] ?? null  // Info de paginação (se houver)
+                'pagination' => $data['pagination'] ?? null
             ];
         } catch (\Exception $e) {
-            // Passo 9: Capturar qualquer erro inesperado
-            // Exception é a classe base para todos os erros no PHP
             Log::error('Exceção ao chamar API AviationStack', [
-                'message' => $e->getMessage(),    // Mensagem de erro
-                'airport' => $airportCode,
-                'file' => $e->getFile(),          // Ficheiro onde ocorreu o erro
-                'line' => $e->getLine()            // Linha onde ocorreu o erro
+                'message' => $e->getMessage(),
+                'airport' => $airportCode
             ]);
 
             return [
                 'success' => false,
-                'error' => 'Erro interno ao processar requisição'
+                'error' => 'Erro interno: ' . $e->getMessage()
             ];
         }
     }
-
     /**
      * Buscar voo específico da API
      * Similar ao método anterior, mas para um único voo
@@ -251,14 +241,12 @@ class FlightService
      * @param array $flights Array de voos da API
      * @return array Voos formatados
      */
+    /**
+     * Formatar dados dos voos (adaptado para a estrutura real da API)
+     */
     protected function formatFlightsData(array $flights): array
     {
-        // array_map é como o map() no JavaScript
-        // Percorre cada voo e aplica uma transformação
         return array_map(function ($flight) {
-            // Operador ?? (null coalescing) é como o || no JavaScript
-            // Se o valor à esquerda for null, usa o da direita
-
             return [
                 'flight_number' => $flight['flight']['iata'] ?? $flight['flight']['number'] ?? 'N/A',
                 'airline' => $flight['airline']['name'] ?? 'N/A',
@@ -295,6 +283,9 @@ class FlightService
     /**
      * Formatar dados de um único voo
      * Similar ao método anterior, mas para um voo específico
+     */
+    /**
+     * Formatar dados de um único voo
      */
     protected function formatSingleFlightData(array $flight): array
     {

@@ -50,3 +50,14 @@ Route::get('/test', function () {
         'version' => '1.0.0'
     ]);
 });
+
+Route::get('/debug-config', function () {
+    return response()->json([
+        'api_key_exists' => !empty(env('AVIATIONSTACK_API_KEY')),
+        'api_key_value' => substr(env('AVIATIONSTACK_API_KEY'), 0, 10) . '...', // só os primeiros 10 caracteres
+        'base_url' => env('AVIATIONSTACK_BASE_URL'),
+        'config_key_exists' => !empty(config('services.aviationstack.key')),
+        'config_key_value' => config('services.aviationstack.key') ? substr(config('services.aviationstack.key'), 0, 10) . '...' : null,
+        'config_base_url' => config('services.aviationstack.base_url'),
+    ]);
+});

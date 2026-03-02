@@ -34,11 +34,12 @@ return [
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
 
-        'aviationstack' => [
-            'key' => env('AVIATIONSTACK_API_KEY'),
-            'base_url' => env('AVIATIONSTACK_BASE_URL', 'https://api.aviationstack.com/v1'),
-        ],
-
     ],
+    'aviationstack' => [
+        'key' => env('AVIATIONSTACK_API_KEY'),
+        'base_url' => env('AVIATIONSTACK_BASE_URL', 'https://api.aviationstack.com/v1'),
+    ],
+
+
 
 ];
